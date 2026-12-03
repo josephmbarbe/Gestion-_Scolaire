@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Élèves de mathématiques – C.E.S de Gado-Badjéré</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--tx:#1c2233;--mu:#667;--ac:#2753b8;--ln:#dde1ec;--ok:#d9f0e2;--no:#fbdcdc;--warn:#fff2cc}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11141d;--card:#1a1f2d;--tx:#e8ebf4;--mu:#9aa3bb;--ac:#6f95f0;--ln:#2c3347;--ok:#1d4630;--no:#4b2222;--warn:#4b3b19}}
+:root[data-theme="dark"]{--bg:#11141d;--card:#1a1f2d;--tx:#e8ebf4;--mu:#9aa3bb;--ac:#6f95f0;--ln:#2c3347;--ok:#1d4630;--no:#4b2222;--warn:#4b3b19}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:auto;padding:14px}h1{font-size:19px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 10px}h3{font-size:14px}.sub,.mu{color:var(--mu);font-size:12px}.sub{margin:0 0 12px}.tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding-bottom:5px}.tabs button{flex:0 0 auto;white-space:nowrap}
+button,input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--tx)}button{cursor:pointer}button.p,.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}button.danger{color:#c33}.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}.stat{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px}.stat b{display:block;font-size:18px;color:var(--ac)}.stat span{color:var(--mu);font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.row label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px;flex:1;min-width:120px}.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--ln);padding:6px 8px;text-align:left;white-space:nowrap}td input{width:76px;padding:5px 6px}.lo{color:#d22;font-weight:700}.x{padding:2px 8px;color:#c33}.hide{display:none}.badge{display:inline-block;padding:2px 7px;border-radius:20px;background:var(--ok);font-size:12px}.alert{background:var(--warn);padding:10px;border-radius:8px}.tabs button{padding:9px 12px;flex:0 0 auto}.small{font-size:12px}.full{width:100%}
+@media print{body{background:#fff;color:#000}main{padding:0;max-width:none}.tabs,form,.noprint,button{display:none!important}.card{border:0;padding:5px;margin:0}table{font-size:10px}th,td{padding:3px;border-color:#aaa}h1{font-size:15px}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#123fbd">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+</head>
+<body>
+<main>
+<h1>Mathématiques – C.E.S de Gado-Badjéré</h1>
+<p class="sub">Gestion des élèves, notes, présence, suivi et progression</p>
+<section id="cloud" class="card noprint"></section>
+<div class="tabs" id="tabs"></div>
+<section id="v"></section>
+</main>
+<script>
+"use strict";
+// CONFIG SUPABASE: gardez la clé publishable/anon ici. Activez RLS sur la table indiquée dans Réglages.
+const SUPABASE_URL = "https://wlcucjwcwngnbmkccyni.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_5B_HFS4NSZPKNkJ9FNUNqg_EHyPaA7t";
+const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
+ ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
+const KEY="maths_gado_v1",PK="maths_gado_pw";
+const $=id=>document.getElementById(id);
+let cloudUser=null,cloudRole="local";
+let S={an:"2026/2027",classes:[{id:"c6",n:"6e"},{id:"c5",n:"5e"},{id:"c4",n:"4e"},{id:"c3",n:"3e"}],eleves:[],notes:{},pres:{},lec:[],ep:[],fp:{}};
+try{let stored=JSON.parse(localStorage.getItem(KEY)||"null");if(stored&&stored.eleves&&stored.classes)S=Object.assign(S,stored)}catch{}
+S.pres=S.pres||{};S.lec=S.lec||[];S.ep=S.ep||[];S.fp=S.fp||{};S.notes=S.notes||{};
+let tab="ele",CC=S.classes[0]?.id||"",TR=1,LOCKED=false,PW=null,idleTimer,FAIL=0,WAIT=0;
+try{PW=JSON.parse(localStorage.getItem(PK)||"null")}catch{}
+const MOIS=["Septembre","Octobre","Novembre","Décembre","Janvier","Février","Mars","Avril","Mai","Juin"];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert("Stockage local saturé. Exportez une sauvegarde puis libérez de l'espace.")}}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function f(n){return n===null||n===undefined||Number.isNaN(n)?"":(Math.round(n*100)/100).toString().replace(".",",")}
+function rk(r){return r?(r==1?"1er":r+"e"):""}
+function lo(m){return m!==null&&m<10?"lo":""}
+function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:null}
+function elv(c){return S.eleves.filter(e=>e.cid==c).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"))}
+function cn(){return S.classes.find(x=>x.id==CC)?.n||""}
+function getN(id,k){let v=S.notes[id]?.[k];return v===undefined||v===""||v===null?null:+v}
+function moyT(id,t){return avg([getN(id,"t"+t+"e1"),getN(id,"t"+t+"e2")].filter(x=>x!==null))}
+function moyA(id){return avg([1,2,3].map(t=>moyT(id,t)).filter(x=>x!==null))}
+function ranks(ids,fn){let v=ids.map(i=>({i,m:fn(i)})).filter(x=>x.m!==null).sort((a,b)=>b.m-a.m),r={},k=0;v.forEach((x,j)=>{if(j===0||x.m<v[j-1].m)k=j+1;r[x.i]=k});return r}
+function csel(){return'<label>Classe<select onchange="CC=this.value;render()">'+S.classes.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===CC?' selected':'')+'>'+esc(c.n)+'</option>').join("")+'</select></label>'}
+function trsel(){return'<div class="row">'+[1,2,3].map(t=>'<button class="'+(TR===t?'p':'')+'" onclick="TR='+t+';render()">Trimestre '+t+'</button>').join("")+'</div>'}
+function stat(b,s){return'<div class="stat"><b>'+b+'</b><span>'+s+'</span></div>'}
+function show(t){tab=t;render()}
+function tabs(){ $("tabs").innerHTML=[["ele","Élèves"],["pre","Présence"],["not","Notes"],["sui","Suivi"],["prog","Progression"],["bq","Épreuves"],["sta","Statistiques"],["set","Réglages"]].map(t=>'<button class="'+(tab===t[0]?"on":"")+'" onclick="show(\''+t[0]+'\')">'+t[1]+'</button>').join("")+'<button onclick="lockNow()" title="Verrouiller">🔒</button>'}
+function vEle(){let L=elv(CC),h='<div class="card"><h2>Ajouter un élève</h2><form onsubmit="addE(event)"><div class="row">'+csel()+'<label>Matricule<input id="em"></label><label>Nom et prénoms<input id="en" required></label><label>Sexe<select id="es"><option>M</option><option>F</option></select></label><button class="p">Ajouter</button></div></form></div><div class="card"><h2>Classe de '+esc(cn())+" — "+L.length+" élève(s)</h2>";
+if(!L.length)return h+'<p class="mu">Aucun élève dans cette classe.</p></div>';
+h+='<div class="w"><table><tr><th>N°</th><th>Matricule</th><th>Nom et prénoms</th><th>Sexe</th><th></th></tr>';
+L.forEach((e,i)=>h+='<tr><td>'+(i+1)+'</td><td>'+esc(e.mat||"")+'</td><td>'+esc(e.nom)+'</td><td>'+esc(e.sexe)+'</td><td><button class="x" onclick="delE(\''+e.id+'\')">✕</button></td></tr>');
+return h+"</table></div></div>"}
+function addE(ev){ev.preventDefault();let name=$("en").value.trim();if(!name)return;S.eleves.push({id:uid(),cid:CC,mat:$("em").value.trim(),nom:name,sexe:$("es").value});save();render()}
+function delE(id){if(confirm("Supprimer cet élève et ses notes ?")){S.eleves=S.eleves.filter(e=>e.id!==id);delete S.notes[id];save();render()}}
+function vNot(){let L=elv(CC),t=TR,ids=L.map(e=>e.id),rt=ranks(ids,i=>moyT(i,t)),ra=ranks(ids,moyA);
+let h='<div class="card noprint"><div class="row">'+csel()+'<div style="flex:2">'+trsel()+'</div><button class="p" onclick="pdfNotes()">Relevé PDF</button><button onclick="window.print()">Imprimer</button></div></div><div class="card"><h2>Notes sur 20 — '+esc(cn())+" — Trimestre "+t+"</h2>";
+if(!L.length)return h+'<p class="mu">Aucun élève dans cette classe.</p></div>';
+h+='<div class="w"><table><tr><th>N°</th><th>Nom</th><th>Éval 1</th><th>Éval 2</th><th>Moy. T'+t+'</th><th>Rang</th><th>Moy. annuelle</th><th>Rang annuel</th></tr>';
+L.forEach((e,i)=>{let m=moyT(e.id,t),a=moyA(e.id);h+='<tr><td>'+(i+1)+'</td><td>'+esc(e.nom)+'</td>'+["e1","e2"].map(k=>{let v=getN(e.id,"t"+t+k);return '<td><input type="number" min="0" max="20" step="0.25" value="'+(v===null?"":v)+'" class="'+lo(v)+'" onchange="setN(\''+e.id+'\',\'t'+t+k+'\',this.value)"></td>';}).join("")+'<td class="'+lo(m)+'"><b>'+f(m)+'</b></td><td>'+rk(rt[e.id])+'</td><td class="'+lo(a)+'">'+f(a)+'</td><td>'+rk(ra[e.id])+'</td></tr>'});
+return h+'</table></div><p class="mu">Notes sous 10 en rouge. Moyenne annuelle : moyenne des moyennes trimestrielles disponibles.</p></div>'}
+function setN(id,k,v){if(v!==""&&(isNaN(+v)||+v<0||+v>20)){alert("Note comprise entre 0 et 20.");render();return}S.notes[id]=S.notes[id]||{};S.notes[id][k]=v===""?"":+v;save();render()}
+function vSta(){let L=elv(CC),t=TR,h='<div class="card noprint"><div class="row">'+csel()+'<div style="flex:2">'+trsel()+'</div></div></div>',ms=L.map(e=>({e,m:moyT(e.id,t)})).filter(x=>x.m!==null);
+if(!ms.length)return h+'<div class="card"><p class="mu">Pas encore de notes pour ce trimestre.</p></div>';
+let vals=ms.map(x=>x.m),pass=vals.filter(x=>x>=10).length,sort=ms.slice().sort((a,b)=>b.m-a.m),boys=ms.filter(x=>x.e.sexe==="M").map(x=>x.m),girls=ms.filter(x=>x.e.sexe==="F").map(x=>x.m);
+return h+'<div class="grid">'+stat(L.length,"Effectif")+stat(ms.length,"Élèves notés")+stat(f(avg(vals)),"Moyenne classe")+stat(f(sort[0].m),"Meilleure : "+esc(sort[0].e.nom))+stat(f(sort[sort.length-1].m),"Plus faible : "+esc(sort[sort.length-1].e.nom))+stat(pass+" / "+ms.length,"Moyenne ≥ 10")+stat(Math.round(100*pass/ms.length)+" %","Taux réussite")+stat(f(avg(boys))||"–","Moyenne garçons")+stat(f(avg(girls))||"–","Moyenne filles")+"</div>"}
+function vSet(){
+let h='<div class="card"><h2>Gestion des classes</h2>'+
+'<form onsubmit="addC(event)"><div class="row">'+
+'<label>Nom de la nouvelle classe<input id="cnm" placeholder="Ex. 3e B, 2nde A, Terminale..." required></label>'+
+'<button class="p">+ Ajouter une classe</button></div></form>'+
+'<p class="mu">Tu peux ajouter autant de classes que nécessaire.</p>'+
+'<div class="w"><table><tr><th>Classe</th><th>Effectif</th><th>Actions</th></tr>';
+S.classes.forEach(c=>{
+h+='<tr><td><b>'+esc(c.n)+'</b></td><td>'+elv(c.id).length+
+' élève(s)</td><td><button onclick="editC(\''+c.id+'\')">Modifier</button> '+
+'<button class="x" onclick="delC(\''+c.id+'\')">Supprimer</button></td></tr>';
+});
+h+='</table></div></div>'+
+'<div class="card"><h2>Sauvegarde, restauration et export</h2>'+
+'<div class="row"><button class="p" onclick="bk()">Sauvegarder JSON</button>'+
+'<button onclick="csv()">Exporter notes CSV</button>'+
+'<label>Restaurer un fichier<input type="file" accept=".json,application/json" onchange="restoreF(this)"></label></div>'+
+'<textarea id="bkt" rows="4" style="width:100%;margin:6px 0" placeholder="Sauvegarde JSON pour copier/coller"></textarea>'+
+'<button onclick="restore($(\'bkt\').value)">Restaurer le texte collé</button>'+
+'<p class="mu">Les classes et les élèves sont inclus dans la sauvegarde.</p></div>';
+return h+'<div class="card"><h2>Mot de passe local</h2>'+
+(!PW?'<p>Définissez un mot de passe de verrouillage.</p>':'')+
+'<form onsubmit="pwChange(event)"><div class="row">'+
+'<label>'+(PW?'Ancien mot de passe':'Mot de passe')+'<input id="po" type="password" required></label>'+
+'<label>Nouveau mot de passe<input id="pn1" type="password" minlength="4" required></label>'+
+'<button class="p">'+(PW?'Modifier':'Définir')+'</button>'+
+(PW?'<button type="button" onclick="pwRemove()">Supprimer mot de passe</button>':'')+
+'</div></form><p class="mu">Verrouillage automatique après 5 minutes d’inactivité.</p></div>'+
+cloudSQLPanel();
+}
+function addC(e){
+e.preventDefault();
+let n=$("cnm").value.trim();
+if(!n)return;
+if(S.classes.some(c=>c.n.toLowerCase()===n.toLowerCase())){
+alert("Cette classe existe déjà.");
+return;
+}
+S.classes.push({id:uid(),n});
+save();
+render();
+}
+function editC(id){
+let classe=S.classes.find(c=>c.id===id);
+if(!classe)return;
+let nouveau=prompt("Nouveau nom de la classe :",classe.n);
+if(nouveau===null)return;
+nouveau=nouveau.trim();
+if(!nouveau){
+alert("Le nom de la classe est obligatoire.");
+return;
+}
+if(S.classes.some(c=>c.id!==id&&c.n.toLowerCase()===nouveau.toLowerCase())){
+alert("Cette classe existe déjà.");
+return;
+}
+classe.n=nouveau;
+save();
+render();
+alert("Classe modifiée avec succès !");
+}
+function delC(id){
+if(elv(id).length){
+alert("Supprimez d'abord les élèves de cette classe.");
+return;
+}
+if(confirm("Supprimer cette classe ?")){
+S.classes=S.classes.filter(c=>c.id!==id);
+if(CC===id){
+CC=S.classes[0]?.id||"";
+}
+save();
+render();
+}
+}
+function downloadFile(name,data,type="text/plain"){let blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function bk(){let txt=JSON.stringify(S,null,2);$("bkt").value=txt;downloadFile("sauvegarde-maths-"+today()+".json",txt,"application/json")}
+function restore(t){try{let o=JSON.parse(t);if(!o||!Array.isArray(o.eleves)||!Array.isArray(o.classes)||!o.notes)throw 0;if(!confirm("Remplacer les données actuelles par cette sauvegarde ?"))return;S=Object.assign(S,o);S.pres=S.pres||{};S.lec=S.lec||[];S.ep=S.ep||[];S.fp=S.fp||{};save();render()}catch(e){alert("Sauvegarde invalide.")}}
+function restoreF(inp){let file=inp.files?.[0];if(!file)return;let rd=new FileReader();rd.onload=()=>restore(rd.result);rd.readAsText(file);inp.value=""}
+function csv(){let lines=["Classe;Matricule;Nom;Sexe;"+[1,2,3].map(t=>"T"+t+" Éval 1;T"+t+" Éval 2;T"+t+" Moyenne").join(";")+";Moyenne annuelle"];
+S.classes.forEach(c=>elv(c.id).forEach(e=>{let row=[c.n,e.mat||"",e.nom,e.sexe];[1,2,3].forEach(t=>row.push(f(getN(e.id,"t"+t+"e1")),f(getN(e.id,"t"+t+"e2")),f(moyT(e.id,t))));row.push(f(moyA(e.id)));lines.push(row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";"))}));
+downloadFile("notes-mathematiques.csv","\ufeff"+lines.join("\r\n"),"text/csv;charset=utf-8")}
+function today(){let d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function fd(s){return s?s.split("-").reverse().join("/"):""}
+let DT=today();function pk(){return CC+"|"+DT}
+function ensK(){let k=pk();if(!S.pres[k]){S.pres[k]={};elv(CC).forEach(e=>S.pres[k][e.id]="P")}return S.pres[k]}
+function setP(id,v){ensK()[id]=v;save();render()}
+function validP(){ensK();save();render()}
+function vPre(){let L=elv(CC),K=S.pres[pk()],h='<div class="card noprint"><div class="row">'+csel()+'<label>Date appel<input type="date" value="'+DT+'" onchange="DT=this.value||today();render()"></label><button class="p" onclick="pdfPre()">Bilan PDF</button></div></div><div class="card"><h2>Appel — '+esc(cn())+" — "+fd(DT)+"</h2>";
+if(!L.length)return h+'<p class="mu">Aucun élève.</p></div>';
+h+='<div class="w"><table><tr><th>N°</th><th>Nom</th><th>Statut</th></tr>';
+L.forEach((e,i)=>{let v=K?.[e.id]||"P";h+='<tr><td>'+(i+1)+'</td><td>'+esc(e.nom)+'</td><td><select class="'+(v==="A"?"lo":"")+'" onchange="setP(\''+e.id+'\',this.value)">'+[["P","Présent"],["A","Absent"],["R","Retard"]].map(o=>'<option value="'+o[0]+'"'+(v===o[0]?" selected":"")+'>'+o[1]+'</option>').join("")+'</select></td></tr>'});
+h+='</table></div><div class="row noprint" style="margin-top:8px"><button class="p" onclick="validP()">Enregistrer appel</button></div><p class="mu">Les élèves sont présents par défaut. Modifiez Absent ou Retard.</p></div>';
+let ks=Object.keys(S.pres).filter(k=>k.split("|")[0]===CC);h+='<div class="card"><h2>Bilan de présence — '+ks.length+" appel(s)</h2>";
+if(!ks.length)return h+'<p class="mu">Aucun appel enregistré.</p></div>';
+h+='<div class="w"><table><tr><th>Nom</th><th>Absences</th><th>Retards</th><th>Présence</th></tr>';
+L.forEach(e=>{let n=0,a=0,r=0;ks.forEach(k=>{let v=S.pres[k]?.[e.id];if(v){n++;if(v==="A")a++;if(v==="R")r++}});let pct=n?Math.round(100*(n-a)/n):null;h+='<tr><td>'+esc(e.nom)+'</td><td>'+a+'</td><td>'+r+'</td><td class="'+(pct!==null&&pct<75?"lo":"")+'">'+(pct===null?"":pct+" %")+'</td></tr>'});
+return h+"</table></div></div>"}
+function vSui(){let LS=S.lec.filter(l=>l.cid===CC).sort((a,b)=>a.tr-b.tr),td=today(),due=LS.filter(l=>l.prev&&l.prev<=td),late=due.filter(l=>!l.fait),done=LS.filter(l=>l.fait);
+let h='<div class="card noprint"><div class="row">'+csel()+'</div></div><div class="grid">'+stat(LS.length,"Leçons programmées")+stat(due.length,"Leçons dues")+stat(done.length,"Leçons faites")+stat(late.length,"En retard")+stat(LS.length?Math.round(100*done.length/LS.length)+" %":"–","Couverture annuelle")+'</div><div class="card"><h2>Couverture par trimestre</h2><p>'+[1,2,3].map(t=>{let a=LS.filter(l=>l.tr===t),b=a.filter(l=>l.fait).length;return"T"+t+": "+b+"/"+a.length+(a.length?" ("+Math.round(100*b/a.length)+"%)":"")}).join(" · ")+'</p></div>';
+h+='<div class="card noprint"><h2>Ajouter des leçons au programme</h2><form onsubmit="addL(event)"><div class="row"><label>Trimestre<select id="ltr"><option>1</option><option>2</option><option>3</option></select></label><label>Date prévue<input id="lp" type="date"></label><label>Chapitre<input id="lc"></label><label>Période<select id="lm"><option value="">—</option>'+MOIS.map(m=>'<option>'+m+'</option>').join("")+'</select></label><label>Durée (h)<input id="lh" type="number" min="0" step="0.5"></label></div><label class="mu full">Une leçon par ligne<textarea id="lt" rows="4" style="width:100%" required></textarea></label><button class="p" style="margin-top:8px">Ajouter les leçons</button></form></div><div class="card"><h2>Fiche de suivi — '+esc(cn())+'</h2>';
+if(!LS.length)return h+'<p class="mu">Aucune leçon enregistrée.</p></div>';
+h+='<div class="w"><table><tr><th>T</th><th>Chapitre</th><th>Leçon</th><th>Prévue</th><th>Faite</th><th>Date réalisée</th><th></th></tr>';
+LS.forEach(l=>h+='<tr><td>'+l.tr+'</td><td>'+esc(l.ch||"")+'</td><td>'+esc(l.t)+'</td><td class="'+(l.prev&&l.prev<td&&!l.fait?"lo":"")+'">'+fd(l.prev)+'</td><td><input type="checkbox" style="width:auto"'+(l.fait?" checked":"")+' onchange="togL(\''+l.id+'\',this.checked)"></td><td>'+(l.fait?'<input type="date" style="width:auto" value="'+l.fait+'" onchange="setF(\''+l.id+'\',this.value)">':"")+'</td><td><button class="x" onclick="delL(\''+l.id+'\')">✕</button></td></tr>');
+return h+'</table></div><p class="mu">Cochez une leçon terminée ; la date du jour est proposée automatiquement. Les leçons en retard sont indiquées en rouge.</p></div>'}
+function addL(e){e.preventDefault();let lines=$("lt").value.split("\n").map(x=>x.trim()).filter(Boolean),tr=+$("ltr").value,pv=$("lp").value;lines.forEach((lesson,i)=>S.lec.push({id:uid()+i,cid:CC,t:lesson,tr,prev:pv,fait:"",ch:$("lc").value.trim(),mo:$("lm").value,h:+$("lh").value||0}));save();render()}
+function togL(id,c){S.lec.forEach(l=>{if(l.id===id)l.fait=c?today():""});save();render()}
+function setF(id,v){S.lec.forEach(l=>{if(l.id===id)l.fait=v||today()});save();render()}
+function pform(){return'<div class="card noprint"><h2>Importer / saisir une fiche de progression</h2><form onsubmit="addProg(event)"><div class="row"><label>Trimestre<select id="pgtr"><option>1</option><option>2</option><option>3</option></select></label><label>Chapitre<input id="pgch"></label><label>Leçons (une par ligne)<textarea id="pgles" rows="3" required></textarea></label><label>Période<input id="pgmo" placeholder="Septembre"></label><label>Durée totale (h)<input id="pgh" type="number" step="0.5" min="0"></label></div><button class="p" style="margin-top:8px">Ajouter à la progression</button></form></div>'}
+function pfile(){return'<div class="card noprint"><h2>Progression depuis le suivi des leçons</h2><p class="mu">La fiche ci-dessous est calculée à partir des leçons saisies dans le menu Suivi.</p><button onclick="show(\'sui\')">Ouvrir le suivi des leçons</button></div>'}
+function addProg(e){e.preventDefault();let lessons=$("pgles").value.split("\n").map(x=>x.trim()).filter(Boolean),tr=+$("pgtr").value,chapter=$("pgch").value.trim(),period=$("pgmo").value.trim(),hours=+$("pgh").value||0;lessons.forEach((l,i)=>S.lec.push({id:uid()+i,cid:CC,t:l,tr,prev:"",fait:"",ch:chapter,mo:period,h:lessons.length?hours/lessons.length:0}));save();render()}
+function vProg(){let LS=S.lec.filter(l=>l.cid===CC).sort((a,b)=>a.tr-b.tr),h='<div class="card noprint"><div class="row">'+csel()+'<button class="p" onclick="pdfProg()">PDF progression</button><button onclick="window.print()">Imprimer</button></div></div>'+pform()+pfile()+'<div class="card"><h2>Fiche de progression annuelle — '+esc(cn())+" — "+esc(S.an)+'</h2>';
+if(!LS.length)return h+'<p class="mu">Ajoutez les leçons dans le Suivi ou via le formulaire.</p></div>';
+let hoursPlan=0,hoursDone=0;
+[1,2,3].forEach(t=>{let A=LS.filter(l=>l.tr===t);if(!A.length)return;let ch=[];A.forEach(l=>{let c=l.ch||"Sans chapitre";if(!ch.includes(c))ch.push(c)});let done=A.filter(l=>l.fait).length;
+h+='<h3>Trimestre '+t+' — '+done+'/'+A.length+' leçons faites ('+Math.round(100*done/A.length)+'%)</h3><div class="w"><table><tr><th>N°</th><th>Chapitre</th><th>Leçon</th><th>Période</th><th>Durée h</th><th>Prévue</th><th>Faite le</th></tr>';
+ch.forEach(c=>A.filter(l=>(l.ch||"Sans chapitre")===c).forEach((l,j)=>{hoursPlan+=+l.h||0;if(l.fait)hoursDone+=+l.h||0;h+='<tr><td>'+(A.indexOf(l)+1)+'</td><td>'+(j===0?'<b>'+esc(c)+'</b>':'')+'</td><td>'+esc(l.t)+'</td><td>'+esc(l.mo||"")+'</td><td>'+f(l.h||0)+'</td><td>'+fd(l.prev)+'</td><td>'+fd(l.fait)+'</td></tr>'}));h+='</table></div>'});
+return h+'<p><b>Volume horaire prévu :</b> '+f(hoursPlan)+' h · <b>réalisé :</b> '+f(hoursDone)+' h</p></div>'}
+function pdfProg(){if(!window.jspdf?.jsPDF){alert("Librairie PDF indisponible. Vérifiez votre connexion.");return}let d=new jspdf.jsPDF(),title="Progression "+cn()+" "+S.an;d.text(title,14,15);let rows=S.lec.filter(l=>l.cid===CC).map(l=>[l.tr,l.ch||"",l.t,l.mo||"",f(l.h||0),fd(l.prev),fd(l.fait)]);d.autoTable({startY:22,head:[["T","Chapitre","Leçon","Période","h","Prévue","Réalisée"]],body:rows,styles:{fontSize:8}});d.save("progression-"+cn()+".pdf")}
+function vBq(){let h='<div class="card"><h2>Épreuves / évaluations</h2><div class="row">'+csel()+'</div><form onsubmit="addExam(event)"><div class="row"><label>Trimestre<select id="exT"><option>1</option><option>2</option><option>3</option></select></label><label>Date<input type="date" id="exD"></label><label>Intitulé<input id="exN" required placeholder="Évaluation, devoir..."></label><label>Note sur<input id="exMax" type="number" min="1" value="20"></label><button class="p">Ajouter l’épreuve</button></div></form>';
+let exams=S.ep.filter(e=>e.cid===CC);if(!exams.length)return h+'<p class="mu">Aucune épreuve ajoutée.</p></div>';
+h+='<div class="w"><table><tr><th>T</th><th>Date</th><th>Épreuve</th><th>Barème</th><th></th></tr>';exams.forEach(e=>h+='<tr><td>'+e.tr+'</td><td>'+fd(e.date)+'</td><td>'+esc(e.name)+'</td><td>'+e.max+'</td><td><button class="x" onclick="delExam(\''+e.id+'\')">✕</button></td></tr>');return h+'</table></div></div>'}
+function addExam(ev){ev.preventDefault();S.ep.push({id:uid(),cid:CC,tr:+$("exT").value,date:$("exD").value,name:$("exN").value.trim(),max:+$("exMax").value||20});save();render()}
+function delExam(id){if(confirm("Supprimer cette épreuve ?")){S.ep=S.ep.filter(e=>e.id!==id);save();render()}}
+function pdfNotes(){if(!window.jspdf?.jsPDF){alert("PDF indisponible, internet requis.");return}let d=new jspdf.jsPDF(),L=elv(CC),t=TR,ids=L.map(e=>e.id),r=ranks(ids,i=>moyT(i,t)),ar=ranks(ids,moyA);d.text("Notes — "+cn()+" — trimestre "+t+" — "+S.an,14,14);let body=L.map((e,i)=>[i+1,e.nom,getN(e.id,"t"+t+"e1")??"",getN(e.id,"t"+t+"e2")??"",f(moyT(e.id,t)),rk(r[e.id]),f(moyA(e.id)),rk(ar[e.id])]);d.autoTable({startY:20,head:[["N°","Nom","E1","E2","Moy T","Rang","Annuel","Rang"]],body,styles:{fontSize:8}});d.save("notes-"+cn()+"-T"+t+".pdf")}
+function pdfPre(){if(!window.jspdf?.jsPDF){alert("PDF indisponible, internet requis.");return}let d=new jspdf.jsPDF(),L=elv(CC),K=S.pres[pk()]||{};d.text("Appel — "+cn()+" — "+fd(DT),14,15);d.autoTable({startY:21,head:[["N°","Nom","Statut"]],body:L.map((e,i)=>[i+1,e.nom,({P:"Présent",A:"Absent",R:"Retard"})[K[e.id]||"P"]]),styles:{fontSize:9}});d.save("appel-"+cn()+"-"+DT+".pdf")}
+function pdfProg(){if(!window.jspdf?.jsPDF){alert("PDF indisponible, internet requis.");return}let d=new jspdf.jsPDF();d.text("Progression — "+cn()+" — "+S.an,14,15);d.autoTable({startY:21,head:[["T","Chapitre","Leçon","Période","Durée","Prévue","Réalisée"]],body:S.lec.filter(l=>l.cid===CC).map(l=>[l.tr,l.ch||"",l.t,l.mo||"",f(l.h||0),fd(l.prev),fd(l.fait)]),styles:{fontSize:8}});d.save("progression-"+cn()+".pdf")}
+function vCloudAdmin(){return'<div class="card"><h2>Administration / état cloud</h2><p>Connectez-vous dans le panneau Supabase en haut pour synchroniser le jeu de données complet de votre compte. La synchronisation cloud est manuelle et ne remplace pas vos sauvegardes JSON.</p><button class="p" onclick="cloudSync()">Synchroniser maintenant</button><button onclick="cloudLoad()">Recharger cloud</button></div>'}
+function cloudSQLPanel(){return'<div class="card"><h2>Configuration de la synchronisation Supabase</h2><p class="mu">Créez la table ci-dessous dans Supabase → SQL Editor. Les règles RLS protègent chaque compte.</p><pre style="white-space:pre-wrap;overflow:auto">create table if not exists public.teacher_data (user_id uuid primary key references auth.users(id) on delete cascade, data jsonb not null default \'{}\', updated_at timestamptz default now());\\nalter table public.teacher_data enable row level security;\\ndrop policy if exists "owner select" on public.teacher_data;\\ndrop policy if exists "owner insert" on public.teacher_data;\\ndrop policy if exists "owner update" on public.teacher_data;\\ncreate policy "owner select" on public.teacher_data for select using (auth.uid() = user_id);\\ncreate policy "owner insert" on public.teacher_data for insert with check (auth.uid() = user_id);\\ncreate policy "owner update" on public.teacher_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);</pre><button onclick="copySQL()">Copier le SQL</button></div>'}
+function copySQL(){let sql=`create table if not exists public.teacher_data (user_id uuid primary key references auth.users(id) on delete cascade, data jsonb not null default '{}'::jsonb, updated_at timestamptz default now());\nalter table public.teacher_data enable row level security;
+drop policy if exists "owner select" on public.teacher_data;
+drop policy if exists "owner insert" on public.teacher_data;
+drop policy if exists "owner update" on public.teacher_data;
+create policy "owner select" on public.teacher_data for select using (auth.uid() = user_id);
+create policy "owner insert" on public.teacher_data for insert with check (auth.uid() = user_id);
+create policy "owner update" on public.teacher_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);`;navigator.clipboard?.writeText(sql).then(()=>alert("SQL copié")).catch(()=>prompt("Copiez le SQL",sql))}
+function renderCloud(){let c=$("cloud");if(!supabaseClient){c.innerHTML='<p class="alert">Supabase client indisponible.</p>';return}
+if(!cloudUser){c.innerHTML='<h2>Connexion Supabase</h2><p class="mu">Connectez-vous pour sauvegarder/synchroniser vos données dans le cloud. Les données locales restent disponibles.</p><form onsubmit="cloudAuth(event)"><div class="row"><label>Adresse e-mail<input id="cloudEmail" type="email" required></label><label>Mot de passe<input id="cloudPassword" type="password" minlength="6" required></label><button class="p" type="submit">Connexion</button><button type="button" onclick="cloudSignup()">Créer un compte</button></div></form>';return}
+c.innerHTML='<h2>Supabase : <span class="badge">Connecté</span></h2><p class="mu">'+esc(cloudUser.email||"Compte")+'</p><div class="row"><button class="p" onclick="cloudSync()">Sauvegarder vers cloud</button><button onclick="cloudLoad()">Restaurer depuis cloud</button><button onclick="cloudLogout()">Déconnexion</button></div><p class="mu">Synchronisation manuelle. Un chargement cloud remplace les données locales.</p>'}
+async function cloudAuth(ev){ev.preventDefault();let email=$("cloudEmail").value.trim(),password=$("cloudPassword").value;let {data,error}=await supabaseClient.auth.signInWithPassword({email,password});if(error){alert("Connexion échouée : "+error.message);return}cloudUser=data.user;renderCloud();alert("Connecté à Supabase.")}
+async function cloudSignup(){let email=$("cloudEmail")?.value.trim(),password=$("cloudPassword")?.value;if(!email||!password||password.length<6){alert("Saisissez un e-mail et un mot de passe (6 caractères minimum).");return}let {data,error}=await supabaseClient.auth.signUp({email,password});if(error)alert("Inscription impossible : "+error.message);else alert("Compte créé. Si la confirmation e-mail est activée, confirmez votre adresse puis connectez-vous.")}
+async function cloudSync(){if(!cloudUser){alert("Connectez-vous à Supabase.");return}let {error}=await supabaseClient.from("teacher_data").upsert({user_id:cloudUser.id,data:S,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)alert("Sync échouée : "+error.message+"\nVérifiez la table teacher_data et ses politiques RLS.");else alert("Sauvegarde cloud réussie.")}
+async function cloudLoad(){if(!cloudUser){alert("Connectez-vous à Supabase.");return}if(!confirm("Le chargement cloud remplacera les données locales. Continuer ?"))return;let {data,error}=await supabaseClient.from("teacher_data").select("data").eq("user_id",cloudUser.id).maybeSingle();if(error){alert("Lecture cloud échouée : "+error.message);return}if(!data){alert("Aucune sauvegarde cloud pour ce compte.");return}S=Object.assign(S,data.data);S.pres=S.pres||{};S.lec=S.lec||[];S.ep=S.ep||[];S.fp=S.fp||{};S.notes=S.notes||{};save();CC=S.classes[0]?.id||CC;render();alert("Données cloud chargées.")}
+async function cloudLogout(){await supabaseClient.auth.signOut();cloudUser=null;renderCloud()}
+function pwChange(e){e.preventDefault();let old=$("po").value,newp=$("pn1").value;if(PW&&old!==PW){alert("Ancien mot de passe incorrect.");return}if(newp.length<4){alert("Minimum 4 caractères.");return}PW=newp;localStorage.setItem(PK,JSON.stringify(PW));alert("Mot de passe défini.");render()}
+function pwRemove(){if(!confirm("Supprimer le verrouillage par mot de passe ?"))return;PW=null;localStorage.removeItem(PK);render()}
+function lockNow(){if(!PW){alert("Définissez d'abord un mot de passe dans Réglages.");return}LOCKED=true;lockScreen()}
+function lockScreen(){document.body.innerHTML='<main><div class="card" style="max-width:420px;margin:15vh auto"><h1>Mathématiques – C.E.S de Gado-Badjéré</h1><p>Application verrouillée.</p><form onsubmit="unlock(event)"><label>Mot de passe<input id="unlockpw" type="password" required autofocus></label><button class="p" style="margin-top:8px">Déverrouiller</button></form></div></main>'}
+function unlock(e){e.preventDefault();let entered=$("unlockpw").value;if(entered!==PW){FAIL++;alert("Mot de passe incorrect.");return}LOCKED=false;FAIL=0;restoreUI()}
+function restoreUI(){document.body.innerHTML='<main><h1>Mathématiques – C.E.S de Gado-Badjéré</h1><p class="sub">Gestion des élèves, notes, présence, suivi et progression</p><section id="cloud" class="card noprint"></section><div class="tabs" id="tabs"></div><section id="v"></section></main>';render()}
+function touch(){clearTimeout(idleTimer);if(PW&&!LOCKED)idleTimer=setTimeout(lockNow,5*60*1000)}
+["click","keydown","touchstart"].forEach(evt=>document.addEventListener(evt,touch,{passive:true}));
+function render(){if(LOCKED)return;renderCloud();tabs();$("v").innerHTML=({ele:vEle,pre:vPre,not:vNot,sui:vSui,prog:vProg,bq:vBq,sta:vSta,set:vSet}[tab]||vEle)()}
+supabaseClient?.auth.getSession().then(({data})=>{cloudUser=data.session?.user||null;renderCloud()});
+render();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(err => console.error("Erreur service worker :", err));
+  });
+}
+</script>
+</body>
+</html>
